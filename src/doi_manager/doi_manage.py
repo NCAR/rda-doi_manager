@@ -287,7 +287,7 @@ def create_doi(config):
                     response = requests.put(
                             f"https://{config['api_config']['host']}/metadata/"
                             f"{doi}",
-                            auth=(config['api_config']['host'],
+                            auth=(config['api_config']['user'],
                                   config['api_config']['password']),
                             headers={'Content-type':
                                      "application/xml;charset=UTF-8"},
@@ -305,7 +305,7 @@ def create_doi(config):
                     response = requests.put(
                             f"https://{config['api_config']['host']}/metadata/"
                             f"{config['api_config']['doi_prefix']}",
-                            auth=(config['api_config']['host'],
+                            auth=(config['api_config']['user'],
                                   config['api_config']['password']),
                             headers={'Content-type':
                                      "application/xml;charset=UTF-8"},
