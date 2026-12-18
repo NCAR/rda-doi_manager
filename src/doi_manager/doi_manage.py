@@ -183,7 +183,7 @@ def do_url_registration(doi, dsid, api_config, tdir, **kwargs):
 
     # verify the registration
     try:
-        response = requests.get(f"https://api_config['host']/doi/{doi}",
+        response = requests.get(f"https://{api_config['host']}/doi/{doi}",
                                 auth=(api_config['user'],
                                       api_config['password']))
         response.raise_for_status()
