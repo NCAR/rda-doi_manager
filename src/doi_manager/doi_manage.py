@@ -2,7 +2,6 @@ import json
 import os
 import psycopg2
 import requests
-import subprocess
 import sys
 import time
 
@@ -268,40 +267,41 @@ def create_doi(config):
                     "a DOI can only be assigned to a dataset typed as "
                     "'primary' or 'historical'"))
 
+        tdir = make_tempdir("/tmp")
+        if len(tdir) == 0:
+            raise FileNotFoundError(
+                    "unable to create a temporary directory")
+
         dc, warn = datacite_4.export(
                 config['identifier'], settings.metadb_config,
                 settings.wagtaildb_config)
+        dcfile = os.path.join(tdir, config['identifier'] + ".dc4")
+        with open(dcfile, "w") as f:
+            f.write(dc)
 
         if doi is not None:
             out = ["Success: " + doi]
         else:
             # mint the DOI and send the associated metadata
-            tdir = make_tempdir("/tmp")
-            if len(tdir) == 0:
-                raise FileNotFoundError(
-                        "unable to create a temporary directory")
+            with open(dcfile, "rb") as f:
+                try:
+                    response = requests.put(
+                            f"https://{config['api_config']['host']}/metadata/"
+                            f"{config['api_config']['doi_prefix']}",
+                            auth=(config['api_config']['host'],
+                                  config['api_config']['password']),
+                            headers={'Content-type':
+                                     "application/xml;charset=UTF-8"},
+                            data=f)
+                    response.raise_for_status()
+                except Exception as err:
+                    raise RuntimeError(f"error while creating DOI: '{err}'")
 
-            dcfile = os.path.join(tdir, config['identifier'] + ".dc4")
-            with open(dcfile, "w") as f:
-                f.write(dc)
-
-            proc = subprocess.run((
-                    "curl -s --user {user}:{password} -H 'Content-type: "
-                    "application/xml;charset=UTF-8' -X PUT -d@{dcfile} "
-                    "https://{host}/metadata/{doi_prefix}")
-                    .format(**config['api_config'], dcfile=dcfile),
-                    shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-            err = proc.stderr.decode("utf-8")
-            if len(err) > 0:
-                raise RuntimeError("error while creating DOI: '{}'"
-                                   .format(err))
-
-            out = proc.stdout.decode("utf-8")
-            parts = out.split()
+            parts = response.text.split()
             if len(parts) != 2 or parts[0] != "OK":
                 raise RuntimeError(
-                        "unexpected response while creating DOI: '{}'"
-                        .format(out))
+                        "unexpected response while creating DOI: "
+                        f"'{response.text}'")
 
             doi = parts[-1][1:-1]
             out = ["Success: " + doi]
@@ -353,8 +353,8 @@ def update_doi(config, **kwargs):
         with open(dcfile, "rb") as f:
             try:
                 response = requests.put(
-                        f"https://{config['api_config']['host']}/"
-                        "metadata/{doi}",
+                        f"https://{config['api_config']['host']}/metadata/"
+                        f"{doi}",
                         auth=(config['api_config']['user'],
                               config['api_config']['password']),
                         headers={'Content-type':
