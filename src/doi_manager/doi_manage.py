@@ -162,9 +162,10 @@ def do_url_registration(doi, dsid, api_config, tdir, **kwargs):
                                     headers={'Content-type':
                                              "text/plain;charset=UTF-8"},
                                     data=f)
-        except Exception:
+            response.raise_for_status()
+        except Exception as err:
             err = ("Error while registering the URL for DOI/dsid: "
-                   f"'{doi}/{dsid}': '{response.text}'")
+                   f"'{doi}/{dsid}': '{err}'")
             sendmail(settings.notifications['error'],
                      "rdadoi@ucar.edu",
                      "DOI Error",
@@ -188,9 +189,9 @@ def do_url_registration(doi, dsid, api_config, tdir, **kwargs):
                                 auth=(api_config['user'],
                                       api_config['password']))
         response.raise_for_status()
-    except Exception:
+    except Exception as err:
         err = ("Error while retrieving the registered URL for DOI/dsid: "
-               f"'{doi}/{dsid}': '{response.text}' ({response.status_code})")
+               f"'{doi}/{dsid}': '{err}'")
         sendmail(
             settings.notifications['error'],
             "rdadoi@ucar.edu",
@@ -349,27 +350,31 @@ def update_doi(config, **kwargs):
             f.write(dc)
 
         # send the XML to DataCite
-        proc = subprocess.run((
-                "curl -s --user {user}:{password} -H 'Content-type: "
-                "application/xml;charset=UTF-8' -X PUT -d@{dcfile} "
-                "https://{host}/metadata/{doi}")
-                .format(**config['api_config'], dcfile=dcfile, doi=doi),
-                shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        err = proc.stderr.decode("utf-8")
-        if len(err) > 0:
-            err = "Error sending metadata for DOI: '{}': '{}'".format(doi, err)
-            sendmail(
-                settings.notifications['error'],
-                "rdadoi@ucar.edu",
-                "DataCite transfer error",
-                err,
-                devel=DEBUG
-            )
-            raise RuntimeError(err)
-        out = proc.stdout.decode("utf-8")
-        if out.find("OK") != 0:
+        with open(dcfile, "rb") as f:
+            try:
+                response = requests.put(
+                        f"https://{config['api_config']['host']}/"
+                        "metadata/{doi}",
+                        auth=(config['api_config']['user'],
+                              config['api_config']['password']),
+                        headers={'Content-type':
+                                 "application/xml;charset=UTF-8"},
+                        data=f)
+                response.raise_for_status()
+            except Exception as err:
+                err = f"Error sending metadata for DOI: '{doi}': '{err}'"
+                sendmail(
+                    settings.notifications['error'],
+                    "rdadoi@ucar.edu",
+                    "DataCite transfer error",
+                    err,
+                    devel=DEBUG
+                )
+                raise RuntimeError(err)
+
+        if response.text.find("OK") != 0:
             err = ("Unexpected response while sending metadata for DOI: "
-                   "'{}': '{}'").format(doi, out)
+                   "'{}': '{}'").format(doi, response.text)
             sendmail(
                 settings.notifications['error'],
                 "rdadoi@ucar.edu",
