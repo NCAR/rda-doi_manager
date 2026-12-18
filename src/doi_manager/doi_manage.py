@@ -1,6 +1,7 @@
 import json
 import os
 import psycopg2
+import requests
 import subprocess
 import sys
 import time
@@ -182,14 +183,14 @@ def do_url_registration(doi, dsid, api_config, tdir, **kwargs):
         raise RuntimeError(err)
 
     # verify the registration
-    proc = subprocess.run((
-            "curl -s --user {user}:{password} https://{host}/doi/{doi}")
-            .format(**api_config, doi=doi),
-            shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    err = proc.stderr.decode("utf-8")
-    if len(err) > 0:
+    try:
+        response = requests.get(f"https://api_config['host']/doi/{doi}",
+                                auth=(api_config['user'],
+                                      api_config['password']))
+        response.raise_for_status()
+    except Exception:
         err = ("Error while retrieving the registered URL for DOI/dsid: "
-               "'{}/{}': '{}'").format(doi, dsid, err)
+               f"'{doi}/{dsid}': '{response.text}' ({response.status_code})")
         sendmail(
             settings.notifications['error'],
             "rdadoi@ucar.edu",
@@ -199,10 +200,9 @@ def do_url_registration(doi, dsid, api_config, tdir, **kwargs):
         )
         raise RuntimeError(err)
 
-    out = proc.stdout.decode("utf-8")
-    if out != url:
+    if response.text != url:
         err = ("Unexpected response while retrieving the registered URL for "
-               "DOI/dsid: '{}/{}': '{}'").format(doi, dsid, out)
+               f"DOI/dsid: '{doi}/{dsid}': '{response.text}'")
         sendmail(
             settings.notifications['error'],
             "rdadoi@ucar.edu",
