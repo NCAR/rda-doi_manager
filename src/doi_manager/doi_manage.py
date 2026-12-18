@@ -154,27 +154,27 @@ def do_url_registration(doi, dsid, api_config, tdir, **kwargs):
         f.write("url=" + url + "\n")
 
     # register the URL
-    proc = subprocess.run((
-            "curl -s --user {user}:{password} -H 'Content-type: text/plain;"
-            "charset=UTF-8' -X PUT --data-binary @{regfile} "
-            "https://{host}/doi/{doi}")
-            .format(**api_config, doi=doi, regfile=regfile),
-            shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    err = proc.stderr.decode("utf-8")
-    if len(err) > 0:
-        err = ("Error while registering the URL for DOI/dsid: "
-               "'{}/{}': '{}'").format(doi, dsid, err)
-        sendmail(settings.notifications['error'],
-                 "rdadoi@ucar.edu",
-                 "DOI Error",
-                 err,
-                 devel=DEBUG)
-        raise RuntimeError(err)
+    with open(regfile, "rb") as f:
+        try:
+            response = requests.put(f"https://{api_config['host']}/doi/{doi}",
+                                    auth=(api_config['user'],
+                                          api_config['password']),
+                                    headers={'Content-type':
+                                             "text/plain;charset=UTF-8"},
+                                    data=f)
+        except Exception:
+            err = ("Error while registering the URL for DOI/dsid: "
+                   f"'{doi}/{dsid}': '{response.text}'")
+            sendmail(settings.notifications['error'],
+                     "rdadoi@ucar.edu",
+                     "DOI Error",
+                     err,
+                     devel=DEBUG)
+            raise RuntimeError(err)
 
-    out = proc.stdout.decode("utf-8")
-    if out != "OK":
+    if response.text != "OK":
         err = ("Unexpected response while registering the URL for DOI/dsid: "
-               "'{}/{}': '{}'").format(doi, dsid, out)
+               f"'{doi}/{dsid}': '{response.text}'")
         sendmail(settings.notifications['error'],
                  "rdadoi@ucar.edu",
                  "DOI Error",
