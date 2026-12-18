@@ -251,7 +251,7 @@ def create_doi(config):
         if doi is not None:
             cursor.execute(
                     "update metautil.doi_pool set already_pulled = 'Y' where "
-                    "doi = %s", (doi, ))
+                    "doi ilike %s", (doi, ))
             conn.commit()
 
         conn.close()
