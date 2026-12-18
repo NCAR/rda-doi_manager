@@ -244,6 +244,16 @@ def create_doi(config):
         cursor.execute("select type from search.datasets where dsid = %s",
                        (config['identifier'], ))
         res = cursor.fetchone()
+        cursor.execute(
+                "select upper(doi) from metautil.doi_pool where "
+                "already_pulled is null limit 1")
+        doi, = cursor.fetchone() or (None, )
+        if doi is not None:
+            cursor.execute(
+                    "update metautil.doi_pool set already_pulled = 'Y' where "
+                    "doi = %s", (doi, ))
+            conn.commit()
+
         conn.close()
     except psycopg2.Error as err:
         raise RuntimeError("metadata database error: '{}'".format(err))
@@ -261,33 +271,39 @@ def create_doi(config):
                 config['identifier'], settings.metadb_config,
                 settings.wagtaildb_config)
 
-        # mint the DOI and send the associated metadata
-        tdir = make_tempdir("/tmp")
-        if len(tdir) == 0:
-            raise FileNotFoundError("unable to create a temporary directory")
+        if doi is not None:
+            out = ["Success: " + doi]
+        else:
+            # mint the DOI and send the associated metadata
+            tdir = make_tempdir("/tmp")
+            if len(tdir) == 0:
+                raise FileNotFoundError(
+                        "unable to create a temporary directory")
 
-        dcfile = os.path.join(tdir, config['identifier'] + ".dc4")
-        with open(dcfile, "w") as f:
-            f.write(dc)
+            dcfile = os.path.join(tdir, config['identifier'] + ".dc4")
+            with open(dcfile, "w") as f:
+                f.write(dc)
 
-        proc = subprocess.run((
-                "curl -s --user {user}:{password} -H 'Content-type: "
-                "application/xml;charset=UTF-8' -X PUT -d@{dcfile} "
-                "https://{host}/metadata/{doi_prefix}")
-                .format(**config['api_config'], dcfile=dcfile),
-                shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        err = proc.stderr.decode("utf-8")
-        if len(err) > 0:
-            raise RuntimeError("error while creating DOI: '{}'".format(err))
+            proc = subprocess.run((
+                    "curl -s --user {user}:{password} -H 'Content-type: "
+                    "application/xml;charset=UTF-8' -X PUT -d@{dcfile} "
+                    "https://{host}/metadata/{doi_prefix}")
+                    .format(**config['api_config'], dcfile=dcfile),
+                    shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            err = proc.stderr.decode("utf-8")
+            if len(err) > 0:
+                raise RuntimeError("error while creating DOI: '{}'"
+                                   .format(err))
 
-        out = proc.stdout.decode("utf-8")
-        parts = out.split()
-        if len(parts) != 2 or parts[0] != "OK":
-            raise RuntimeError("unexpected response while creating DOI: '{}'"
-                               .format(out))
+            out = proc.stdout.decode("utf-8")
+            parts = out.split()
+            if len(parts) != 2 or parts[0] != "OK":
+                raise RuntimeError(
+                        "unexpected response while creating DOI: '{}'"
+                        .format(out))
 
-        doi = parts[-1][1:-1]
-        out = ["Success: " + doi]
+            doi = parts[-1][1:-1]
+            out = ["Success: " + doi]
 
         # register the dereferencing URL for the DOI
         time.sleep(5)
