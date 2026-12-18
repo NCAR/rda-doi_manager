@@ -280,6 +280,21 @@ def create_doi(config):
             f.write(dc)
 
         if doi is not None:
+            with open(dcfile, "rb") as f:
+                try:
+                    response = requests.put(
+                            f"https://{config['api_config']['host']}/metadata/"
+                            f"{doi}",
+                            auth=(config['api_config']['host'],
+                                  config['api_config']['password']),
+                            headers={'Content-type':
+                                     "application/xml;charset=UTF-8"},
+                            data=f)
+                    response.raise_for_status()
+                except Exception as err:
+                    raise RuntimeError("Error sending metadata for pool DOI: "
+                                       f"'{doi}': '{err}'")
+
             out = ["Success: " + doi]
         else:
             # mint the DOI and send the associated metadata
@@ -295,7 +310,7 @@ def create_doi(config):
                             data=f)
                     response.raise_for_status()
                 except Exception as err:
-                    raise RuntimeError(f"error while creating DOI: '{err}'")
+                    raise RuntimeError(f"error while minting DOI: '{err}'")
 
             parts = response.text.split()
             if len(parts) != 2 or parts[0] != "OK":
