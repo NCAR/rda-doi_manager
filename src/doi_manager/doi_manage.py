@@ -182,35 +182,41 @@ def do_url_registration(doi, dsid, api_config, tdir, **kwargs):
         raise RuntimeError(err)
 
     # verify the registration
-    try:
-        time.sleep(1)
-        response = requests.get(f"https://{api_config['host']}/doi/{doi}",
-                                auth=(api_config['user'],
-                                      api_config['password']))
-        response.raise_for_status()
-    except Exception as err:
-        err = ("Error while retrieving the registered URL for DOI/dsid: "
-               f"'{doi}/{dsid}': '{err}'")
-        sendmail(
-            settings.notifications['error'],
-            "rdadoi@ucar.edu",
-            "DOI Error",
-            err,
-            devel=DEBUG
-        )
-        raise RuntimeError(err)
+    num_tries = 0
+    while num_tries < 3:
+        num_tries += 1
+        time.sleep(num_tries * 2)
+        try:
+            response = requests.get(f"https://{api_config['host']}/doi/{doi}",
+                                    auth=(api_config['user'],
+                                          api_config['password']))
+            response.raise_for_status()
+        except Exception as err:
+            err = ("Error while retrieving the registered URL for DOI/dsid: "
+                   f"'{doi}/{dsid}': '{err}'")
+            sendmail(
+                settings.notifications['error'],
+                "rdadoi@ucar.edu",
+                "DOI Error",
+                err,
+                devel=DEBUG
+            )
+            raise RuntimeError(err)
 
-    if response.text != url:
-        err = ("Unexpected response while retrieving the registered URL for "
-               f"DOI/dsid: '{doi}/{dsid}': '{response.text}'")
-        sendmail(
-            settings.notifications['error'],
-            "rdadoi@ucar.edu",
-            "DOI Error",
-            err,
-            devel=DEBUG
-        )
-        raise RuntimeError(err)
+        if response.text == url:
+            break
+
+        if num_tries == 3:
+            err = ("Unexpected response while retrieving the registered URL "
+                   f"for DOI/dsid: '{doi}/{dsid}': '{response.text}'")
+            sendmail(
+                settings.notifications['error'],
+                "rdadoi@ucar.edu",
+                "DOI Error",
+                err,
+                devel=DEBUG
+            )
+            raise RuntimeError(err)
 
 
 def create_doi(config):
